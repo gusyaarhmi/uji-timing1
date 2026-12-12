@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Uji presisi timing indikator pemuatan</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f5f5f4;--fg:#1c1917;--mut:#6b6560;--line:#d6d3d1;--card:#fff;--acc:#1d4ed8}
+@media (prefers-color-scheme:dark){:root{--bg:#1c1917;--fg:#f5f5f4;--mut:#a8a29e;--line:#44403c;--card:#292524;--acc:#7aa2f7}}
+*{box-sizing:border-box}
+body{margin:0;padding:max(14px,env(safe-area-inset-top)) 14px max(14px,env(safe-area-inset-bottom));font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--fg);-webkit-text-size-adjust:100%}
+main{max-width:520px;margin:0 auto}
+h1{font-size:19px;margin:0 0 6px}h2{font-size:16px;margin:0 0 8px}
+p,ul{margin:0 0 10px}ul{padding-left:20px}
+.mut{color:var(--mut);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:12px}
+label{display:block;margin:0 0 10px}
+input{width:100%;font:inherit;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg)}
+button{font:inherit;padding:10px 14px;border-radius:8px;border:1px solid var(--acc);background:var(--acc);color:#fff;margin:0 8px 8px 0}
+button.s{background:transparent;color:var(--acc)}
+[hidden]{display:none!important}
+#stage{width:100%;max-width:360px;height:420px;margin:10px auto;background:#fff;border:1px solid #d6d3d1;border-radius:10px;position:relative;overflow:hidden;color:#1c1917}
+.pg{position:absolute;inset:0;padding:16px}
+.sp{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;border:4px solid #e5e7eb;border-top-color:#2563eb;border-radius:50%;animation:rot 1s linear infinite}
+@keyframes rot{to{transform:rotate(360deg)}}
+.b{background:#e5e7eb;border-radius:6px;position:relative;overflow:hidden}
+.b::after{content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent,rgba(255,255,255,.75),transparent);animation:sh 1.4s linear infinite}
+@keyframes sh{to{transform:translateX(100%)}}
+.h{height:22px;width:55%;margin-bottom:16px}
+.h.t{font-weight:600;font-size:16px;line-height:22px;width:auto}
+.r{display:flex;gap:12px;margin-bottom:16px}
+.av{width:48px;height:48px;border-radius:8px;flex:none;background:#bfdbfe}
+.b.av{background:#e5e7eb}
+.tx{flex:1;min-width:0}
+.l1{height:16px;width:90%;margin-bottom:8px}.l2{height:12px;width:70%}
+.l1t{font-weight:600;font-size:14px;line-height:16px;height:16px;margin-bottom:8px;white-space:nowrap;overflow:hidden}
+.l2t{font-size:12px;line-height:12px;height:12px;white-space:nowrap;overflow:hidden;color:#57534e}
+table{width:100%;border-collapse:collapse;font-size:12.5px;margin:8px 0}
+th,td{border-bottom:1px solid var(--line);padding:5px 4px;text-align:right}th:first-child,td:first-child{text-align:left}
+textarea{width:100%;height:90px;font:11px/1.3 ui-monospace,monospace;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:6px}
+pre{white-space:pre-wrap;font-size:12px;margin:6px 0}
+#hold{width:100%;height:90px;margin:0 0 8px;border:2px dashed var(--line);background:var(--bg);color:var(--fg);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#hold.on{background:var(--acc);color:#fff}
+</style>
+</head>
+<body>
+<main>
+<h1>Uji presisi timing indikator pemuatan</h1>
+
+<section id="cfg">
+  <div class="card">
+    <p class="mut">Sebelum mulai: matikan Mode Hemat Daya (iPhone menurunkan layar ke 30 fps), matikan notifikasi, biarkan tab tetap di depan, dan jangan menyentuh layar saat uji berjalan.</p>
+    <label>Ulangan per kondisi (3 indikator × 3 durasi)<input id="reps" type="number" min="1" value="10"></label>
+    <label>Ambang galat yang dianggap lolos (ms)<input id="thr" type="number" min="1" value="50"></label>
+    <p class="mut">Dengan 10 ulangan: 90 percobaan, sekitar 9 menit.</p>
+    <button id="go">Mulai uji timing</button>
+  </div>
+  <div class="card">
+    <h2>Uji tombol tahan</h2>
+    <p class="mut">Tahan kotak di bawah sekitar 3 detik, lepaskan, ulangi beberapa kali. Halaman membandingkan durasi dari timestamp sentuhan dengan durasi yang terbaca JavaScript.</p>
+    <button id="hold">Tahan di sini</button>
+    <div id="hl" class="mut"></div>
+  </div>
+</section>
+
+<section id="run" hidden>
+  <div id="prog" class="mut">Kalibrasi refresh rate…</div>
+  <div id="stage">
+    <div id="Lsp" class="pg" hidden><div class="sp"></div></div>
+    <div id="Lsk" class="pg" hidden></div>
+    <div id="Lct" class="pg" hidden></div>
+  </div>
+  <button id="stop" class="s">Hentikan</button>
+</section>
+
+<section id="res" hidden>
+  <div class="card">
+    <h2>Hasil</h2>
+    <pre id="dev"></pre>
+    <div id="out"></div>
+    <p class="mut">Galat = durasi terukur − durasi target. Terukur: selisih timestamp frame saat indikator pertama tergambar dan frame saat konten tergambar (requestAnimationFrame). Ini bukan pengukuran dengan alat eksternal.</p>
+    <textarea id="csv" readonly></textarea>
+    <button id="dl">Unduh CSV</button><button id="cp" class="s">Salin</button><button id="again" class="s">Ulangi</button>
+  </div>
+</section>
+</main>
+
+<script>
+const $=id=>document.getElementById(id),sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const L={sp:$('Lsp'),sk:$('Lsk'),ct:$('Lct')};
+function show(n){for(const k in L)L[k].hidden=k!==n}
+const D=[2000,5000,10000],C=['spinner','skeleton','phased'];
+let frameMs=1000/60,hid=false,stop=false,res=[],lock=null,thr=50;
+
+function rows(sk){let h='';for(let i=0;i<4;i++)h+=sk?'<div class="r"><div class="b av"></div><div class="tx"><div class="b l1"></div><div class="b l2"></div></div></div>':'<div class="r"><div class="av"></div><div class="tx"><div class="l1t">Judul berita '+(i+1)+'</div><div class="l2t">Ringkasan singkat untuk uji tampilan.</div></div></div>';return h}
+$('Lsk').innerHTML='<div class="b h"></div>'+rows(1);
+$('Lct').innerHTML='<div class="h t">Berita Hari Ini</div>'+rows(0);
+
+document.addEventListener('visibilitychange',()=>{if(document.hidden)hid=true});
+
+function calibrate(){return new Promise(ok=>{const a=[];let l=0;(function f(t){if(l)a.push(t-l);l=t;if(a.length<90)requestAnimationFrame(f);else{a.sort((x,y)=>x-y);ok(a[a.length>>1])}})(performance.now())})}
+
+function trial(c,ms){return new Promise(ok=>{
+  show(c==='skeleton'?'sk':'sp');
+  requestAnimationFrame(t0=>{
+    let last=t0,gap=0,fr=0,sw=null;const h=frameMs/2;
+    (function tick(t){
+      fr++;if(t-last>gap)gap=t-last;last=t;
+      const e=t-t0;
+      if(c==='phased'&&sw===null&&e+h>=ms/2){show('sk');sw=e}
+      if(e+h>=ms){show('ct');ok({actual:e,sw:sw,gap:gap,fr:fr});return}
+      requestAnimationFrame(tick)
+    })(t0)
+  })})}
+
+async function start(){
+  const reps=Math.max(1,+$('reps').value||10);thr=+$('thr').value||50;
+  const T=[];for(let r=0;r<reps;r++)for(const c of C)for(const d of D)T.push([c,d]);
+  for(let i=T.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[T[i],T[j]]=[T[j],T[i]]}
+  res=[];stop=false;
+  $('cfg').hidden=true;$('res').hidden=true;$('run').hidden=false;show('');
+  try{lock=await navigator.wakeLock.request('screen')}catch(e){lock=null}
+  $('prog').textContent='Kalibrasi refresh rate…';
+  frameMs=await calibrate();
+  for(let i=0;i<T.length&&!stop;i++){
+    $('prog').textContent='Percobaan '+(i+1)+' dari '+T.length;
+    await sleep(120);
+    hid=false;
+    const r=await trial(T[i][0],T[i][1]);
+    r.c=T[i][0];r.ms=T[i][1];r.hid=hid;r.n=i+1;res.push(r);
+    await sleep(400);show('');await sleep(600);
+  }
+  try{lock&&lock.release()}catch(e){}
+  $('run').hidden=true;report();
+}
+
+function report(){
+  const ok=res.filter(r=>!r.hid),f=(x,d=1)=>x.toFixed(d);
+  let h='<table><tr><th>Kondisi</th><th>Target</th><th>n</th><th>Rata² (ms)</th><th>SD</th><th>Maks</th><th>≤±'+thr+'</th></tr>';
+  for(const c of C)for(const d of D){
+    const a=ok.filter(r=>r.c===c&&r.ms===d).map(r=>r.actual-d);if(!a.length)continue;
+    const m=a.reduce((x,y)=>x+y,0)/a.length,sd=a.length>1?Math.sqrt(a.reduce((s,x)=>s+(x-m)**2,0)/(a.length-1)):0;
+    h+='<tr><td>'+c+'</td><td>'+d/1000+' s</td><td>'+a.length+'</td><td>'+f(m)+'</td><td>'+f(sd)+'</td><td>'+f(Math.max(...a.map(Math.abs)))+'</td><td>'+f(100*a.filter(x=>Math.abs(x)<=thr).length/a.length,0)+'%</td></tr>';
+  }
+  h+='</table>';
+  const ph=ok.filter(r=>r.sw!=null).map(r=>r.sw-r.ms/2);
+  if(ph.length)h+='<p>Pergantian fase (spinner→skeleton): galat rata² '+f(ph.reduce((x,y)=>x+y,0)/ph.length)+' ms, maks |galat| '+f(Math.max(...ph.map(Math.abs)))+' ms.</p>';
+  const jank=ok.filter(r=>r.gap>3*frameMs).length;
+  $('out').innerHTML=h;
+  $('dev').textContent='Percobaan: '+res.length+' (terganggu tab tersembunyi: '+(res.length-ok.length)+', ada frame tertahan >3 frame: '+jank+')\nRefresh rate perkiraan: '+f(1000/frameMs)+' Hz (interval '+f(frameMs,2)+' ms)\nLayar: '+screen.width+'×'+screen.height+' @'+devicePixelRatio+'x\nWake lock: '+(lock?'ya':'tidak tersedia')+'\n'+navigator.userAgent;
+  let csv='trial,kondisi,target_ms,aktual_ms,galat_ms,fase_ms,galat_fase_ms,gap_maks_ms,frame,tersembunyi\n';
+  for(const r of res)csv+=[r.n,r.c,r.ms,f(r.actual,2),f(r.actual-r.ms,2),r.sw==null?'':f(r.sw,2),r.sw==null?'':f(r.sw-r.ms/2,2),f(r.gap,2),r.fr,r.hid].join(',')+'\n';
+  $('csv').value=csv;$('res').hidden=false;
+}
+
+$('go').onclick=start;
+$('stop').onclick=()=>{stop=true};
+$('again').onclick=()=>{$('res').hidden=true;$('cfg').hidden=false};
+$('dl').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([$('csv').value],{type:'text/csv'}));a.download='timing-'+Date.now()+'.csv';a.click()};
+$('cp').onclick=async()=>{try{await navigator.clipboard.writeText($('csv').value);$('cp').textContent='Tersalin'}catch(e){$('csv').select()}};
+
+const hb=$('hold'),hl=$('hl');let p0=0,e0=0;
+hb.addEventListener('pointerdown',e=>{p0=performance.now();e0=e.timeStamp;try{hb.setPointerCapture(e.pointerId)}catch(x){}hb.classList.add('on')});
+const up=e=>{if(!p0)return;const dp=performance.now()-p0,de=e.timeStamp-e0;p0=0;hb.classList.remove('on');
+  const bad=Math.abs(dp-de)>1e5;
+  hl.insertAdjacentHTML('afterbegin','<div>'+(bad?'timeStamp tidak kompatibel · JS '+(dp/1000).toFixed(3)+' s':(de/1000).toFixed(3)+' s (sentuhan) · '+(dp/1000).toFixed(3)+' s (JS) · selisih '+(dp-de).toFixed(1)+' ms')+'</div>')};
+hb.addEventListener('pointerup',up);hb.addEventListener('pointercancel',up);
+hb.addEventListener('contextmenu',e=>e.preventDefault());
+</script>
+</body>
+</html>
