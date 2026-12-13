@@ -20,11 +20,11 @@ button{font:inherit;padding:10px 14px;border-radius:8px;border:1px solid var(--a
 button.s{background:transparent;color:var(--acc)}
 [hidden]{display:none!important}
 #stage{width:100%;max-width:360px;height:420px;margin:10px auto;background:#fff;border:1px solid #d6d3d1;border-radius:10px;position:relative;overflow:hidden;color:#1c1917}
-.pg{position:absolute;inset:0;padding:16px}
-.sp{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;border:4px solid #e5e7eb;border-top-color:#2563eb;border-radius:50%;animation:rot 1s linear infinite}
+.pg{position:absolute;inset:0;padding:16px;overflow:hidden;visibility:hidden;contain:layout paint}.pg.on{visibility:visible}
+.sp{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;border:4px solid #e5e7eb;border-top-color:#2563eb;border-radius:50%;will-change:transform;animation:rot 1s linear infinite paused}.on .sp{animation-play-state:running}
 @keyframes rot{to{transform:rotate(360deg)}}
-.b{background:#e5e7eb;border-radius:6px;position:relative;overflow:hidden}
-.b::after{content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent,rgba(255,255,255,.75),transparent);animation:sh 1.4s linear infinite}
+.b{background:#e5e7eb;border-radius:6px}
+#Lsk::after{content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent,rgba(255,255,255,.75),transparent);will-change:transform;animation:sh 1.4s linear infinite paused}#Lsk.on::after{animation-play-state:running}.rs::after,.rs .sp{animation:none!important}
 @keyframes sh{to{transform:translateX(100%)}}
 .h{height:22px;width:55%;margin-bottom:16px}
 .h.t{font-weight:600;font-size:16px;line-height:22px;width:auto}
@@ -66,9 +66,9 @@ pre{white-space:pre-wrap;font-size:12px;margin:6px 0}
 <section id="run" hidden>
   <div id="prog" class="mut">Kalibrasi refresh rate…</div>
   <div id="stage">
-    <div id="Lsp" class="pg" hidden><div class="sp"></div></div>
-    <div id="Lsk" class="pg" hidden></div>
-    <div id="Lct" class="pg" hidden></div>
+    <div id="Lsp" class="pg"><div class="sp"></div></div>
+    <div id="Lsk" class="pg"></div>
+    <div id="Lct" class="pg"></div>
   </div>
   <button id="stop" class="s">Hentikan</button>
 </section>
@@ -78,7 +78,7 @@ pre{white-space:pre-wrap;font-size:12px;margin:6px 0}
     <h2>Hasil</h2>
     <pre id="dev"></pre>
     <div id="out"></div>
-    <p class="mut">Galat = durasi terukur − durasi target. Terukur: selisih timestamp frame saat indikator pertama tergambar dan frame saat konten tergambar (requestAnimationFrame). Ini bukan pengukuran dengan alat eksternal.</p>
+    <p class="mut">Galat = durasi terukur − durasi target. Gap = rata² frame terpanjang selama percobaan (ideal ≈ 17 ms di 60 Hz). Terukur: selisih timestamp frame saat indikator pertama tergambar dan frame saat konten tergambar (requestAnimationFrame). Ini bukan pengukuran dengan alat eksternal.</p>
     <textarea id="csv" readonly></textarea>
     <button id="dl">Unduh CSV</button><button id="cp" class="s">Salin</button><button id="again" class="s">Ulangi</button>
   </div>
@@ -88,7 +88,7 @@ pre{white-space:pre-wrap;font-size:12px;margin:6px 0}
 <script>
 const $=id=>document.getElementById(id),sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const L={sp:$('Lsp'),sk:$('Lsk'),ct:$('Lct')};
-function show(n){for(const k in L)L[k].hidden=k!==n}
+function show(n){for(const k in L)L[k].classList.toggle('on',k===n)}
 const D=[2000,5000,10000],C=['spinner','skeleton','phased'];
 let frameMs=1000/60,hid=false,stop=false,res=[],lock=null,thr=50;
 
@@ -100,6 +100,8 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)hid=true});
 
 function calibrate(){return new Promise(ok=>{const a=[];let l=0;(function f(t){if(l)a.push(t-l);l=t;if(a.length<90)requestAnimationFrame(f);else{a.sort((x,y)=>x-y);ok(a[a.length>>1])}})(performance.now())})}
 
+function rst(){const a=[L.sk,L.sp];a.forEach(e=>e.classList.add('rs'));void L.sk.offsetWidth;a.forEach(e=>e.classList.remove('rs'))}
+async function warm(){for(const n of ['sp','sk','ct']){show(n);await sleep(450)}show('');rst()}
 function trial(c,ms){return new Promise(ok=>{
   show(c==='skeleton'?'sk':'sp');
   requestAnimationFrame(t0=>{
@@ -120,6 +122,8 @@ async function start(){
   res=[];stop=false;
   $('cfg').hidden=true;$('res').hidden=true;$('run').hidden=false;show('');
   try{lock=await navigator.wakeLock.request('screen')}catch(e){lock=null}
+  $('prog').textContent='Pemanasan…';
+  await warm();
   $('prog').textContent='Kalibrasi refresh rate…';
   frameMs=await calibrate();
   for(let i=0;i<T.length&&!stop;i++){
@@ -128,7 +132,7 @@ async function start(){
     hid=false;
     const r=await trial(T[i][0],T[i][1]);
     r.c=T[i][0];r.ms=T[i][1];r.hid=hid;r.n=i+1;res.push(r);
-    await sleep(400);show('');await sleep(600);
+    await sleep(400);show('');rst();await sleep(600);
   }
   try{lock&&lock.release()}catch(e){}
   $('run').hidden=true;report();
@@ -136,18 +140,18 @@ async function start(){
 
 function report(){
   const ok=res.filter(r=>!r.hid),f=(x,d=1)=>x.toFixed(d);
-  let h='<table><tr><th>Kondisi</th><th>Target</th><th>n</th><th>Rata² (ms)</th><th>SD</th><th>Maks</th><th>≤±'+thr+'</th></tr>';
+  let h='<table><tr><th>Kondisi</th><th>Target</th><th>n</th><th>Rata² (ms)</th><th>SD</th><th>Maks</th><th>≤±'+thr+'</th><th>Gap</th></tr>';
   for(const c of C)for(const d of D){
-    const a=ok.filter(r=>r.c===c&&r.ms===d).map(r=>r.actual-d);if(!a.length)continue;
+    const q=ok.filter(r=>r.c===c&&r.ms===d),a=q.map(r=>r.actual-d);if(!a.length)continue;const gp=q.reduce((x,r)=>x+r.gap,0)/q.length;
     const m=a.reduce((x,y)=>x+y,0)/a.length,sd=a.length>1?Math.sqrt(a.reduce((s,x)=>s+(x-m)**2,0)/(a.length-1)):0;
-    h+='<tr><td>'+c+'</td><td>'+d/1000+' s</td><td>'+a.length+'</td><td>'+f(m)+'</td><td>'+f(sd)+'</td><td>'+f(Math.max(...a.map(Math.abs)))+'</td><td>'+f(100*a.filter(x=>Math.abs(x)<=thr).length/a.length,0)+'%</td></tr>';
+    h+='<tr><td>'+c+'</td><td>'+d/1000+' s</td><td>'+a.length+'</td><td>'+f(m)+'</td><td>'+f(sd)+'</td><td>'+f(Math.max(...a.map(Math.abs)))+'</td><td>'+f(100*a.filter(x=>Math.abs(x)<=thr).length/a.length,0)+'%</td><td>'+f(gp)+'</td></tr>';
   }
   h+='</table>';
   const ph=ok.filter(r=>r.sw!=null).map(r=>r.sw-r.ms/2);
   if(ph.length)h+='<p>Pergantian fase (spinner→skeleton): galat rata² '+f(ph.reduce((x,y)=>x+y,0)/ph.length)+' ms, maks |galat| '+f(Math.max(...ph.map(Math.abs)))+' ms.</p>';
   const jank=ok.filter(r=>r.gap>3*frameMs).length;
   $('out').innerHTML=h;
-  $('dev').textContent='Percobaan: '+res.length+' (terganggu tab tersembunyi: '+(res.length-ok.length)+', ada frame tertahan >3 frame: '+jank+')\nRefresh rate perkiraan: '+f(1000/frameMs)+' Hz (interval '+f(frameMs,2)+' ms)\nLayar: '+screen.width+'×'+screen.height+' @'+devicePixelRatio+'x\nWake lock: '+(lock?'ya':'tidak tersedia')+'\n'+navigator.userAgent;
+  $('dev').textContent='Versi halaman: 2 (layar disiapkan di muka, shimmer tunggal, pemanasan)\nPercobaan: '+res.length+' (terganggu tab tersembunyi: '+(res.length-ok.length)+', ada frame tertahan >3 frame: '+jank+')\nRefresh rate perkiraan: '+f(1000/frameMs)+' Hz (interval '+f(frameMs,2)+' ms)\nLayar: '+screen.width+'×'+screen.height+' @'+devicePixelRatio+'x\nWake lock: '+(lock?'ya':'tidak tersedia')+'\n'+navigator.userAgent;
   let csv='trial,kondisi,target_ms,aktual_ms,galat_ms,fase_ms,galat_fase_ms,gap_maks_ms,frame,tersembunyi\n';
   for(const r of res)csv+=[r.n,r.c,r.ms,f(r.actual,2),f(r.actual-r.ms,2),r.sw==null?'':f(r.sw,2),r.sw==null?'':f(r.sw-r.ms/2,2),f(r.gap,2),r.fr,r.hid].join(',')+'\n';
   $('csv').value=csv;$('res').hidden=false;
